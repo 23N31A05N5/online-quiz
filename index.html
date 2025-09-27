@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Online Quiz Application</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --accent:#2b6cb0;
+      --correct:#2f855a;
+      --wrong:#c53030;
+      --muted:#6b7280;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    body{
+      background:linear-gradient(180deg,#eef2ff 0%, var(--bg) 100%);
+      margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+      padding:2rem;
+      color:#0f172a;
+    }
+    .container{
+      width:100%; max-width:900px;
+      background:var(--card); border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,0.12);
+      padding:20px; box-sizing:border-box;
+    }
+    header{
+      display:flex; gap:16px; align-items:center; justify-content:space-between;
+      margin-bottom:12px;
+    }
+    h1{ font-size:20px; margin:0; }
+    .meta{ color:var(--muted); font-size:13px; }
+    .settings{
+      display:flex; gap:12px; align-items:center;
+    }
+    .control{ display:flex; gap:6px; align-items:center; background:#f8fafc; padding:8px 10px; border-radius:8px; }
+    label{ font-size:13px; color:var(--muted); }
+    input[type="number"]{ width:70px; padding:6px; border-radius:6px; border:1px solid #e6edf3; }
+    select{ padding:6px; border-radius:6px; border:1px solid #e6edf3; }
+    button{
+      background:var(--accent); color:white; border:0; padding:8px 12px; border-radius:8px; cursor:pointer;
+      font-weight:600;
+    }
+    .btn-ghost{ background:transparent; color:var(--accent); border:1px solid rgba(43,108,176,0.12); }
+    .main{
+      display:grid; grid-template-columns: 1fr 300px; gap:18px; align-items:start;
+    }
+    @media (max-width:880px){ .main{ grid-template-columns:1fr; } .sidebar{ order:2; } }
+    .quiz-card{
+      padding:18px; border-radius:10px; background:linear-gradient(180deg,#fff 0,#fbfdff 100%); box-shadow:inset 0 -1px 0 rgba(15,23,42,0.03);
+    }
+    .question-num{ color:var(--muted); font-size:13px; margin-bottom:8px; }
+    .question{ font-size:18px; margin-bottom:12px; line-height:1.4; }
+    .answers{ display:flex; flex-direction:column; gap:10px; margin-bottom:12px; }
+    .answer{
+      display:block; padding:10px 12px; border-radius:8px; border:1px solid #e6edf3; cursor:pointer;
+      background:white; text-align:left; font-weight:600;
+    }
+    .answer.small{ font-weight:500; font-size:14px; }
+    .answer[disabled]{ opacity:0.75; cursor:default; }
+    .progress{ height:12px; background:#e6edf3; border-radius:8px; overflow:hidden; margin-bottom:12px; }
+    .progress > i{ display:block; height:100%; width:100%; background:linear-gradient(90deg,#276ef1,#9b72f1); transform-origin:left; transition:width 0.3s linear; }
+    .sidebar{
+      padding:14px; border-radius:10px; background:linear-gradient(180deg,#ffffff,#fbfdff);
+      box-shadow:inset 0 -1px 0 rgba(15,23,42,0.03);
+    }
+    .stat{ margin-bottom:10px; }
+    .stat strong{ font-size:18px; display:block; }
+    .controls{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .result{
+      text-align:center; padding:20px 10px; border-radius:8px; background:#f8fafc; margin-top:12px;
+    }
+    .small{ font-size:13px; color:var(--muted); }
+    .feedback{ margin-top:8px; font-weight:600; }
+    .correct{ color:var(--correct); }
+    .wrong{ color:var(--wrong); }
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Online Quiz Application">
+    <header>
+      <div>
+        <h1>Online Quiz Application</h1>
+        <div class="meta">Lightweight interactive quiz tool — multiple choice, timers, instant scoring</div>
+      </div>
+      <div class="settings" aria-hidden="false">
+        <div class="control">
+          <label for="useApi">Use Open Trivia DB</label>
+          <input id="useApi" type="checkbox" title="Fetch from Open Trivia DB" style="margin-left:6px">
+        </div>
+        <div class="control">
+          <label for="amount">Questions</label>
+          <input id="amount" type="number" min="1" max="50" value="8">
+        </div>
+        <div class="control">
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+        <button id="startBtn">Start Quiz</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <div class="quiz-card" id="quizArea" aria-live="polite">
+        <div id="preStart" class="prestart">
+          <p class="small">Press <strong>Start Quiz</strong> to begin. If "Use Open Trivia DB" is checked the app will fetch questions from the public API; otherwise it will use the built-in question set.</p>
+        </div>
+
+        <div id="quiz" style="display:none;">
+          <div class="question-num" id="qNum">Question 1 / 8</div>
+          <div class="progress" aria-hidden="true"><i id="progressBar" style="width:100%"></i></div>
+          <div class="question" id="questionText">Question text goes here</div>
+
+          <div class="answers" id="answers" role="list">
+            <!-- Answer buttons inserted here -->
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+            <div class="small">Time left: <strong id="timeLeft">30</strong>s</div>
+            <div id="feedback" class="feedback"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button id="nextBtn" class="btn-ghost" style="display:none">Next</button>
+            <button id="quitBtn" class="btn-ghost">Quit</button>
+          </div>
+        </div>
+
+        <div id="results" style="display:none;">
+          <div class="result">
+            <h2 id="finalTitle">Finished!</h2>
+            <p class="small" id="finalSummary">You scored X / Y</p>
+            <div style="margin-top:10px;">
+              <button id="restartBtn">Play Again</button>
+              <button id="reviewBtn" class="btn-ghost">Review Answers</button>
+            </div>
+          </div>
+          <div id="reviewArea" style="display:none;margin-top:12px"></div>
+        </div>
+      </div>
+
+      <aside class="sidebar" aria-label="Score and progress">
+        <div class="stat">
+          <strong id="score">0</strong>
+          <div class="small">Score</div>
+        </div>
+        <div class="stat">
+          <strong id="correctCount">0</strong>
+          <div class="small">Correct</div>
+        </div>
+        <div class="stat">
+          <strong id="incorrectCount">0</strong>
+          <div class="small">Incorrect</div>
+        </div>
+
+        <div style="height:1px;background:#eef2f7;margin:12px 0"></div>
+
+        <div class="small">Per-question time (seconds)</div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="timePerQ" type="number" min="5" max="120" value="30" style="width:90px;padding:6px;border-radius:6px;border:1px solid #e6edf3;">
+          <div style="flex:1"></div>
+        </div>
+
+        <div class="controls" style="margin-top:18px">
+          <button id="skipBtn" class="btn-ghost">Skip</button>
+          <button id="toggleSound" class="btn-ghost" title="toggle simple sounds">Sound</button>
+        </div>
+
+        <div class="small" style="margin-top:12px">Built with HTML, CSS & JavaScript</div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // ======= Utility helpers =======
+    const el = id => document.getElementById(id);
+    function decodeHtmlEntities(str) {
+      // decode &quot; etc; safe approach
+      const txt = document.createElement('textarea');
+      txt.innerHTML = str;
+      return txt.value;
+    }
+    function shuffle(array){
+      for(let i=array.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [array[i],array[j]]=[array[j],array[i]];
+      }
+      return array;
+    }
+
+    // ======= Built-in fallback questions (used if not fetching) =======
+    const localQuestions = [
+      {
+        question: "Which planet is known as the Red Planet?",
+        correct_answer: "Mars",
+        incorrect_answers: ["Venus","Jupiter","Mercury"]
+      },
+      {
+        question: "What does CSS stand for?",
+        correct_answer: "Cascading Style Sheets",
+        incorrect_answers: ["Computer Style Sheets","Creative Style System","Colorful Style Syntax"]
+      },
+      {
+        question: "In JavaScript, which keyword is used to declare a constant?",
+        correct_answer: "const",
+        incorrect_answers: ["let","var","static"]
+      },
+      {
+        question: "Which HTML element is used to define navigation links?",
+        correct_answer: "&lt;nav&gt;",
+        incorrect_answers: ["&lt;menu&gt;","&lt;navigation&gt;","&lt;links&gt;"]
+      },
+      {
+        question: "What is the time complexity of binary search (in big-O notation)?",
+        correct_answer: "O(log n)",
+        incorrect_answers: ["O(n)","O(n log n)","O(1)"]
+      },
+      {
+        question: "Which language is primarily used for styling web pages?",
+        correct_answer: "CSS",
+        incorrect_answers: ["HTML","JavaScript","Python"]
+      },
+      {
+        question: "Which symbol is used to denote ID selectors in CSS?",
+        correct_answer: "#",
+        incorrect_answers: [".", "@", "*"]
+      },
+      {
+        question: "Which company developed the React library?",
+        correct_answer: "Facebook",
+        incorrect_answers: ["Google", "Microsoft", "Twitter"]
+      }
+    ];
+
+    // ======= App State =======
+    let questions = [];
+    let currentIndex = 0;
+    let score = 0;
+    let correct = 0;
+    let incorrect = 0;
+    let timer = null;
+    let secondsLeft = 0;
+    let totalQuestions = 8;
+    let timePerQuestion = 30;
+    let soundOn = false;
+
+    // ======= DOM refs =======
+    const preStart = el('preStart');
+    const quiz = el('quiz');
+    const results = el('results');
+    const questionText = el('questionText');
+    const answersDiv = el('answers');
+    const qNum = el('qNum');
+    const timeLeftEl = el('timeLeft');
+    const progressBar = el('progressBar');
+    const feedback = el('feedback');
+    const scoreEl = el('score');
+    const correctEl = el('correctCount');
+    const incorrectEl = el('incorrectCount');
+    const finalTitle = el('finalTitle');
+    const finalSummary = el('finalSummary');
+    const reviewArea = el('reviewArea');
+
+    // ======= Controls =======
+    el('startBtn').addEventListener('click', startQuiz);
+    el('restartBtn').addEventListener('click', resetToStart);
+    el('nextBtn').addEventListener('click', nextQuestion);
+    el('quitBtn').addEventListener('click', () => finishQuiz(true));
+    el('skipBtn').addEventListener('click', skipQuestion);
+    el('reviewBtn').addEventListener('click', () => {
+      el('reviewArea').style.display = el('reviewArea').style.display === 'none' ? 'block' : 'none';
+    });
+    el('toggleSound').addEventListener('click', () => {
+      soundOn = !soundOn;
+      el('toggleSound').textContent = soundOn ? 'Sound: On' : 'Sound';
+    });
+
+    // ======= Sound helpers (tiny beeps) =======
+    function beep(freq=440,dur=80){
+      if(!soundOn || !window.AudioContext) return;
+      try {
+        const ctx = new AudioContext();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.frequency.value = freq;
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start();
+        g.gain.setValueAtTime(0.1, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur/1000);
+        setTimeout(()=>{ o.stop(); ctx.close(); }, dur+20);
+      } catch(e){}
+    }
+
+    // ======= Start / Fetching / Prepare =======
+    async function startQuiz(){
+      totalQuestions = parseInt(el('amount').value) || 8;
+      timePerQuestion = parseInt(el('timePerQ').value) || 30;
+      const useApi = el('useApi').checked;
+      resetState();
+      preStart.style.display='none';
+      results.style.display='none';
+      quiz.style.display='block';
+      el('nextBtn').style.display='none';
+      // fetch or use local
+      if(useApi){
+        try {
+          await fetchFromOpenTrivia(totalQuestions, el('difficulty').value);
+        } catch(e){
+          console.warn('Fetch failed, using local questions',e);
+          questions = buildFromLocal(totalQuestions);
+        }
+      } else {
+        questions = buildFromLocal(totalQuestions);
+      }
+      renderQuestion();
+    }
+
+    function resetState(){
+      currentIndex=0; score=0; correct=0; incorrect=0; secondsLeft=0;
+      scoreEl.textContent = score;
+      correctEl.textContent = correct;
+      incorrectEl.textContent = incorrect;
+    }
+
+    function buildFromLocal(n){
+      // if more requested than local pool, repeat shuffled pool
+      const pool = localQuestions.map(q => ({
+        question: decodeHtmlEntities(q.question),
+        correct_answer: decodeHtmlEntities(q.correct_answer),
+        incorrect_answers: q.incorrect_answers.map(a => decodeHtmlEntities(a))
+      }));
+      const out=[];
+      while(out.length < n){
+        shuffle(pool);
+        for(const q of pool){
+          out.push({...q});
+          if(out.length>=n) break;
+        }
+      }
+      return out.slice(0,n);
+    }
+
+    async function fetchFromOpenTrivia(n, difficulty){
+      const url = `https://opentdb.com/api.php?amount=${n}&difficulty=${difficulty}&type=multiple`;
+      // use fetch; if CORS fails in some contexts, fallback to local
+      const r = await fetch(url);
+      if(!r.ok) throw new Error('Network response not ok');
+      const data = await r.json();
+      if(data.response_code !== 0) throw new Error('OpenTDB returned error code ' + data.response_code);
+      questions = data.results.map(q => ({
+        question: decodeHtmlEntities(q.question),
+        correct_answer: decodeHtmlEntities(q.correct_answer),
+        incorrect_answers: q.incorrect_answers.map(a => decodeHtmlEntities(a))
+      }));
+    }
+
+    // ======= Rendering and interaction =======
+    function renderQuestion(){
+      if(currentIndex >= questions.length){
+        finishQuiz();
+        return;
+      }
+      const q = questions[currentIndex];
+      qNum.textContent = `Question ${currentIndex+1} / ${questions.length}`;
+      questionText.innerHTML = q.question;
+      feedback.textContent = '';
+      el('nextBtn').style.display='none';
+
+      // assemble answers and shuffle
+      const answers = shuffle([q.correct_answer, ...q.incorrect_answers].slice());
+      answersDiv.innerHTML = '';
+      answers.forEach(ans => {
+        const btn = document.createElement('button');
+        btn.className = 'answer small';
+        btn.type = 'button';
+        btn.innerHTML = ans;
+        btn.addEventListener('click', () => handleAnswer(btn, ans, q.correct_answer));
+        answersDiv.appendChild(btn);
+      });
+
+      // reset progress/timer
+      secondsLeft = timePerQuestion;
+      timeLeftEl.textContent = secondsLeft;
+      updateProgress(secondsLeft / timePerQuestion);
+      startTimer();
+    }
+
+    function handleAnswer(button, selected, correctAnswer){
+      // stop timer and lock answers
+      stopTimer();
+      // mark all disabled
+      const btns = Array.from(answersDiv.querySelectorAll('.answer'));
+      btns.forEach(b => b.disabled = true);
+
+      if(selected === correctAnswer){
+        button.style.borderColor = 'rgba(47,133,90,0.15)';
+        button.style.background = '#e6ffef';
+        button.style.color = 'var(--correct)';
+        feedback.textContent = 'Correct!';
+        feedback.className = 'feedback correct';
+        score += Math.max(1, Math.round(10 * (secondsLeft / timePerQuestion))); // quicker answers = higher points
+        correct++;
+        beep(880,80);
+      } else {
+        // highlight chosen wrong
+        button.style.background = '#fff5f5';
+        button.style.color = 'var(--wrong)';
+        // highlight the correct answer
+        const btnsArr = Array.from(answersDiv.querySelectorAll('.answer'));
+        const correctBtn = btnsArr.find(b => b.innerText.trim() === correctAnswer);
+        if(correctBtn){
+          correctBtn.style.background = '#e6ffef';
+          correctBtn.style.color = 'var(--correct)';
+        }
+        feedback.textContent = 'Incorrect';
+        feedback.className = 'feedback wrong';
+        incorrect++;
+        beep(220,160);
+      }
+
+      // update stats
+      scoreEl.textContent = score;
+      correctEl.textContent = correct;
+      incorrectEl.textContent = incorrect;
+
+      // show Next
+      el('nextBtn').style.display='inline-block';
+    }
+
+    function startTimer(){
+      stopTimer();
+      progressBar.style.width = '100%';
+      timer = setInterval(() => {
+        secondsLeft--;
+        if(secondsLeft < 0){
+          secondsLeft = 0;
+        }
+        timeLeftEl.textContent = secondsLeft;
+        updateProgress(secondsLeft / timePerQuestion);
+        if(secondsLeft <= 0){
+          // times up — treat as wrong and reveal correct answer
+          stopTimer();
+          feedback.textContent = 'Time up!';
+          feedback.className = 'feedback wrong';
+          beep(160,200);
+          const btns = Array.from(answersDiv.querySelectorAll('.answer'));
+          btns.forEach(b => b.disabled = true);
+          const correctAnswer = questions[currentIndex].correct_answer;
+          const correctBtn = btns.find(b => b.innerText.trim() === correctAnswer);
+          if(correctBtn){
+            correctBtn.style.background = '#e6ffef';
+            correctBtn.style.color = 'var(--correct)';
+          }
+          incorrect++;
+          incorrectEl.textContent = incorrect;
+          el('nextBtn').style.display='inline-block';
+        }
+      }, 1000);
+    }
+
+    function stopTimer(){
+      if(timer) clearInterval(timer);
+      timer = null;
+    }
+
+    function updateProgress(ratio){
+      ratio = Math.max(0, Math.min(1, ratio));
+      progressBar.style.width = (ratio*100) + '%';
+    }
+
+    function nextQuestion(){
+      currentIndex++;
+      renderQuestion();
+    }
+
+    function skipQuestion(){
+      stopTimer();
+      // mark as incorrect and reveal correct then allow next
+      const btns = Array.from(answersDiv.querySelectorAll('.answer'));
+      btns.forEach(b => b.disabled = true);
+      const correctAnswer = questions[currentIndex].correct_answer;
+      const correctBtn = btns.find(b => b.innerText.trim() === correctAnswer);
+      if(correctBtn){
+        correctBtn.style.background = '#e6ffef';
+        correctBtn.style.color = 'var(--correct)';
+      }
+      incorrect++;
+      incorrectEl.textContent = incorrect;
+      el('nextBtn').style.display='inline-block';
+    }
+
+    // ======= Finish / Results / Review =======
+    function finishQuiz(forced=false){
+      stopTimer();
+      quiz.style.display = 'none';
+      results.style.display = 'block';
+      finalTitle.textContent = forced ? 'Quiz Ended' : 'Finished!';
+      finalSummary.textContent = `You scored ${score} points — ${correct} correct, ${incorrect} incorrect (out of ${questions.length})`;
+      // build review area
+      buildReview();
+    }
+
+    function buildReview(){
+      reviewArea.innerHTML = '';
+      questions.forEach((q, idx) => {
+        const box = document.createElement('div');
+        box.style.padding = '10px';
+        box.style.borderRadius = '8px';
+        box.style.background = '#fff';
+        box.style.marginBottom = '8px';
+        box.style.border = '1px solid #eef2f7';
+
+        const qh = document.createElement('div');
+        qh.style.fontWeight = 700;
+        qh.style.marginBottom = '6px';
+        qh.textContent = `Q${idx+1}: ${q.question}`;
+        box.appendChild(qh);
+
+        const p = document.createElement('div');
+        p.style.fontSize = '14px';
+        p.style.color = '#111827';
+        p.innerHTML = `<strong>Correct:</strong> ${q.correct_answer}`;
+        box.appendChild(p);
+
+        const wrongs = q.incorrect_answers.join(', ');
+        const p2 = document.createElement('div');
+        p2.style.fontSize = '13px';
+        p2.style.color = '#6b7280';
+        p2.innerHTML = `<strong>Options:</strong> ${[q.correct_answer,...q.incorrect_answers].join(' • ')}`;
+        box.appendChild(p2);
+
+        reviewArea.appendChild(box);
+      });
+      reviewArea.style.display = 'none';
+    }
+
+    function resetToStart(){
+      stopTimer();
+      preStart.style.display='block';
+      quiz.style.display='none';
+      results.style.display='none';
+      el('reviewArea').style.display='none';
+      el('preStart').scrollIntoView({behavior:'smooth'});
+    }
+
+    // Initialize UI defaults
+    resetToStart();
+
+    // Small accessibility: keyboard support for answers
+    document.addEventListener('keydown', (e) => {
+      if(quiz.style.display === 'block'){
+        if(e.key >= '1' && e.key <= '9'){
+          const idx = parseInt(e.key)-1;
+          const btns = Array.from(answersDiv.querySelectorAll('.answer'));
+          if(btns[idx]) btns[idx].click();
+        }
+        if(e.key === 'n') el('nextBtn').click();
+        if(e.key === 'q') el('quitBtn').click();
+      }
+    });
+  </script>
+</body>
+</html>
